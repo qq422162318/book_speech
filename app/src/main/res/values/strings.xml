@@ -97,7 +97,7 @@
     <string name="appearance_light">浅色</string>
     <string name="appearance_dark">深色</string>
     <string name="tts_server">朗读服务</string>
-    <string name="tts_server_footer">兼容 OpenAI 的 /audio/speech 接口，流式返回 PCM</string>
+    <string name="tts_server_footer">小米 MiMo 官方语音接口，应用直连（chat/completions）</string>
     <string name="tts_base_url">服务器地址</string>
     <string name="tts_model">模型</string>
     <string name="tts_voice">音色</string>

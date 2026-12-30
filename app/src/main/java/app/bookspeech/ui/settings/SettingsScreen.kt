@@ -167,7 +167,7 @@ fun SettingsContent(
                         title = stringResource(R.string.tts_model),
                         value = ttsModel,
                         onValue = onTtsModel,
-                        placeholder = "mimo2.5-tts",
+                        placeholder = "mimo-v2.5-tts",
                     )
                     SettingsField(
                         title = stringResource(R.string.tts_voice),

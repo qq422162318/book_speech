@@ -133,6 +133,9 @@ class ReaderViewModel @Inject constructor(
     private var sleepJob: Job? = null
     private var loadJob: Job? = null
 
+    /** The chapter whose ending was already acted on; a repeat ENDED must not advance twice. */
+    private var endedChapter: String? = null
+
     /** Null until the media session answers, and null for good if it never does. */
     private var playback: ChapterPlayback? = null
 
@@ -250,6 +253,11 @@ class ReaderViewModel @Inject constructor(
      */
     private fun advance(play: Boolean) {
         val chapter = _uiState.value.chapter ?: return
+        // The player can report the end of a playlist more than once; a second report
+        // must not advance again — that would reload, and re-read, a chapter already
+        // handed over. Loading a fresh chapter clears this.
+        if (endedChapter == chapter.id) return
+        endedChapter = chapter.id
         // One past the last sentence: finished, which being in the last paragraph is not.
         saveProgress(chapter.text.sentenceCount)
         val stop = _sleep.value == SleepOption.CHAPTER
@@ -381,6 +389,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     private suspend fun show(chapter: Chapter, at: Int?, autoPlay: Boolean) {
+        endedChapter = null
         val count = chapter.text.sentenceCount
         val saved = at ?: progress.positionIn(bookId, chapter.id)
         // A chapter heard to its end is finished; opening it again means hearing it

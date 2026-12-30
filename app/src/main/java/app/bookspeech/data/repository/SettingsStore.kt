@@ -69,8 +69,8 @@ class SettingsStore @Inject constructor(
 
     companion object {
         const val DEFAULT_FONT_SIZE = 17
-        const val DEFAULT_TTS_MODEL = "mimo2.5-tts"
-        const val DEFAULT_TTS_VOICE = "alloy"
+        const val DEFAULT_TTS_MODEL = "mimo-v2.5-tts"
+        const val DEFAULT_TTS_VOICE = "mimo_default"
     }
 
     private object K {

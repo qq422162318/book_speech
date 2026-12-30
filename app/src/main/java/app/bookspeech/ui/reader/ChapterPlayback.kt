@@ -87,8 +87,8 @@ class ChapterPlayback private constructor(
 
     fun play() {
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
-        // Heard to the end of the book: nothing to go on with, so the last paragraph again.
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(player.currentMediaItemIndex, 0L)
+        // Ended means the playlist ran out; playing from there would read the last
+        // paragraph again. A finished place is revisited by tapping it, not by play.
         player.play()
     }
 
@@ -127,8 +127,10 @@ class ChapterPlayback private constructor(
                 .setMediaMetadata(metadata)
                 .build()
         }
+        // A finished chapter leaves the player ended on its last paragraph. Stopped
+        // here, nothing of the old chapter can sound again while the new one takes over.
+        player.stop()
         player.playWhenReady = play
-        if (!play) player.stop()
         player.setMediaItems(items, from.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0L)
         if (play) player.prepare()
     }

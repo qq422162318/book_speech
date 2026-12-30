@@ -100,7 +100,7 @@
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>
     <string name="tts_server">Speech server</string>
-    <string name="tts_server_footer">OpenAI-compatible /audio/speech endpoint, streaming PCM</string>
+    <string name="tts_server_footer">Xiaomi MiMo speech API, called directly by the app</string>
     <string name="tts_base_url">Server address</string>
     <string name="tts_model">Model</string>
     <string name="tts_voice">Voice</string>

@@ -113,10 +113,16 @@ class SpeechSynthesizer @Inject constructor(
                 stream.abort()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "synthesis failed", e)
-            val reason = e as? AppException ?: AppException(ErrorCode.TTS_FAILED, e.message, e)
-            failure = reason
-            stream.fail(reason)
+            if (!isWanted(stream)) {
+                // Stopped because nobody reads it any more — a chapter change or a jump.
+                // That is a cancellation, not a failure the reader should hear about.
+                stream.abort()
+            } else {
+                Log.w(TAG, "synthesis failed", e)
+                val reason = e as? AppException ?: AppException(ErrorCode.TTS_FAILED, e.message, e)
+                failure = reason
+                stream.fail(reason)
+            }
         }
     }
 
