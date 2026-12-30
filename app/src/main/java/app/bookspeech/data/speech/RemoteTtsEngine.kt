@@ -9,6 +9,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
 /** Receives 16-bit mono PCM at [RemoteTtsEngine.SAMPLE_RATE] as the server sends it. Return false to stop. */
@@ -32,7 +34,9 @@ class RemoteTtsEngine @Inject constructor(
 
     /** True when finished, false when cancelled. Throws when the reader has to be told something. */
     fun synthesize(text: String, model: String, voice: String, sink: PcmSink): Boolean {
-        val baseUrl = settings.ttsBaseUrl.value
+        // The settings are flows; this runs on the dedicated speech worker, so a quick
+        // blocking read of the current value is safe and keeps synthesize() non-suspending.
+        val baseUrl = runBlocking { settings.ttsBaseUrl.first() }
         if (baseUrl.isNullOrBlank()) throw AppException(ErrorCode.TTS_SERVER_MISSING)
         val connection = open(baseUrl, model, voice, text)
         active = connection
@@ -76,7 +80,7 @@ class RemoteTtsEngine @Inject constructor(
         connection.connectTimeout = 10_000
         connection.readTimeout = 60_000
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        val key = settings.ttsApiKey.value
+        val key = runBlocking { settings.ttsApiKey.first() }
         if (!key.isNullOrBlank()) connection.setRequestProperty("Authorization", "Bearer $key")
         return connection
     }
@@ -85,10 +89,12 @@ class RemoteTtsEngine @Inject constructor(
         val buffer = ByteArray(8192)
         var carry = 0
         while (true) {
-            val n = input.read(buffer)
+            var n = input.read(buffer)
             if (n < 0) break
             if (carry == 1) {
-                // A 16-bit sample may straddle two network reads; keep the odd byte until its half arrives.
+                // A 16-bit sample may straddle two network reads: the carried byte is the
+                // first half, so the fresh bytes shift right by one to make room for it.
+                if (n > 0) System.arraycopy(buffer, 0, buffer, 1, n)
                 buffer[0] = carryByte
                 val m = n + 1
                 if (!sink.onPcm(buffer, m - m % 2)) return false
