@@ -1,0 +1,28 @@
+# Credentials — never commit
+local.properties
+
+# Build output
+build/
+app/build/
+.gradle/
+.kotlin/
+
+# Android Studio
+.idea/
+*.iml
+*.iws
+*.ipr
+captures/
+
+# Keystore
+*.jks
+*.keystore
+
+# macOS
+.DS_Store
+
+# Local agent state
+.claude/
+
+# Test books for the import pipeline: copyrighted, never committed.
+/books/

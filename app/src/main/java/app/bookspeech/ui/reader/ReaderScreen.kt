@@ -1,0 +1,655 @@
+package app.bookspeech.ui.reader
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.bookspeech.R
+import app.bookspeech.domain.reader.Drawer
+import app.bookspeech.ui.bookTitle
+import app.bookspeech.ui.chapterTitle
+import app.bookspeech.ui.design.FeedbackOverlay
+import app.bookspeech.ui.design.GlassScaffold
+import app.bookspeech.ui.design.GlassStyle
+import app.bookspeech.ui.design.GlassTopBar
+import app.bookspeech.ui.design.Haptic
+import app.bookspeech.ui.design.ListRow
+import app.bookspeech.ui.design.MOTION_MS
+import app.bookspeech.ui.design.PANEL_MOTION_MS
+import app.bookspeech.ui.design.PanelInset
+import app.bookspeech.ui.design.PanelShape
+import app.bookspeech.ui.design.Section
+import app.bookspeech.ui.design.SegmentedControl
+import app.bookspeech.ui.design.Stepper
+import app.bookspeech.ui.design.TightSectionGap
+import app.bookspeech.ui.design.crossFade
+import app.bookspeech.ui.design.drawerEnter
+import app.bookspeech.ui.design.drawerExit
+import app.bookspeech.ui.design.panel
+import app.bookspeech.ui.design.perform
+import app.bookspeech.ui.design.pressable
+import app.bookspeech.ui.design.rememberHaptics
+import app.bookspeech.ui.design.windowHeight
+import app.bookspeech.ui.theme.Palette
+import app.bookspeech.ui.theme.proseStyle
+import kotlinx.coroutines.delay
+
+@Composable
+fun ReaderScreen(
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+    viewModel: ReaderViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
+    // Here rather than in the drawer, which would open on the default and slide to the real one.
+    val rate by viewModel.speechRate.collectAsStateWithLifecycle()
+    val chapters by viewModel.chapters.collectAsStateWithLifecycle()
+    val sleep by viewModel.sleep.collectAsStateWithLifecycle()
+    val sleepMinutes by viewModel.sleepMinutes.collectAsStateWithLifecycle()
+
+    // Following along needs the page lit, and nobody touches it. With a sleep timer set the
+    // reader is on the way to bed, and the screen goes dark as it always does.
+    if (state.reader.playing && !state.reader.lastParagraph && sleep == SleepOption.OFF) KeepScreenOn()
+
+    ReaderContent(
+        state = state,
+        fontSize = fontSize,
+        sleepLeft = when {
+            sleepMinutes > 0 -> pluralStringResource(R.plurals.sleep_minutes, sleepMinutes, sleepMinutes)
+            sleep == SleepOption.CHAPTER -> stringResource(R.string.sleep_chapter)
+            else -> null
+        },
+        onBack = onBack,
+        chapters = chapters,
+        onChapterOpen = viewModel::openChapter,
+        settings = {
+            ReadingSettings(
+                fontSize = fontSize,
+                onFontSize = viewModel::setFontSize,
+                rate = rate,
+                onRate = viewModel::setSpeechRate,
+                sleep = sleep,
+                onSleep = viewModel::setSleepTimer,
+            )
+        },
+        onSettings = onSettings,
+        onPlayPause = viewModel::onPlayPause,
+        onToggle = viewModel::toggle,
+        onClose = viewModel::close,
+        onTouchDown = viewModel::onTouchDown,
+        onTapChunk = viewModel::onTapChunk,
+        onScrolledToChunk = viewModel::onScrolledToChunk,
+        onScrub = viewModel::onScrub,
+        onTouchUp = viewModel::onTouchUp,
+        onDismissError = viewModel::dismissError,
+    )
+}
+
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** The reading screen as a function of its state, so it can be rendered without a device. */
+@Composable
+fun ReaderContent(
+    state: ReaderUiState,
+    fontSize: Int,
+    /** What is left of the sleep timer, in words; null when none is set. */
+    sleepLeft: String? = null,
+    onBack: () -> Unit,
+    chapters: List<ChapterRow> = emptyList(),
+    onChapterOpen: (String) -> Unit,
+    /** What the player holds when it is opened for them: [ReadingSettings]. */
+    settings: @Composable () -> Unit = {},
+    onSettings: () -> Unit,
+    onPlayPause: () -> Unit,
+    /** The button of a drawer. */
+    onToggle: (Drawer) -> Unit,
+    onClose: () -> Unit,
+    onTouchDown: () -> Unit,
+    onTapChunk: (chunk: Int) -> Unit,
+    onScrolledToChunk: (Int) -> Unit,
+    /** The progress bar, dragged to this fraction of the chapter. */
+    onScrub: (Float) -> Unit,
+    onTouchUp: () -> Unit,
+    onDismissError: () -> Unit,
+) {
+    val open = state.reader.open
+    BackHandler(open != null) { onClose() }
+    // While the voice is reading and nobody is touching anything, the top bar steps back
+    // and leaves the page to the text. Any touch on the page or the bar brings it back;
+    // pausing keeps it up, since pausing is when you go looking for something.
+    var barAwake by remember { mutableStateOf(true) }
+    val playing = state.reader.playing
+    LaunchedEffect(barAwake, playing, open) {
+        if (!playing || open != null) barAwake = true
+        else if (barAwake) {
+            delay(BAR_IDLE_MS)
+            barAwake = false
+        }
+    }
+
+    GlassScaffold(
+        topBar = {
+            GlassTopBar(
+                title = state.bookTitle?.let { bookTitle(it) }.orEmpty(),
+                // "Chapter 3 · 120/480": which chapter, and how far into it. A long
+                // chapter name is cut short, the position never.
+                subtitle = state.chapter?.let { chapterTitle(it.title, it.index) }.orEmpty(),
+                subtitleEnd = state.positionLabel,
+                // As the back gesture does: out of what is open first, then out of the book.
+                onBack = if (open != null) onClose else onBack,
+                onTitleClick = { onToggle(Drawer.Chapters) },
+                titleClickLabel = stringResource(R.string.chapters),
+                quiet = !barAwake,
+                onWake = { barAwake = true },
+                open = open == Drawer.Chapters,
+                drawer = { ChapterList(chapters, state.chapter?.id, onOpen = onChapterOpen) },
+            )
+        },
+        bottomBar = {
+            PlayerBar(
+                state = state,
+                sleepLeft = sleepLeft,
+                onPlayPause = onPlayPause,
+                onToggle = onToggle,
+                settings = settings,
+                onSettings = onSettings,
+                onScrubStart = { barAwake = true; onTouchDown() },
+                onScrub = onScrub,
+                onScrubEnd = onTouchUp,
+            )
+        },
+        overlay = { padding ->
+            FeedbackOverlay(state.error?.let { stringResource(it) }, onDismiss = onDismissError, padding = padding)
+        },
+    ) { _ ->
+        // The page runs under both bars on purpose: they are glass, and glass over
+        // nothing is just grey. The wheel's centre is the screen's centre either way.
+        // Loading, and one chapter giving way to another, cross-fade: the page used to
+        // swap in a single frame, the one place in the reader that jumped.
+        AnimatedContent(
+            targetState = if (state.isLoading) null else state.chapter,
+            // By id: comparing whole chapters, text and all, on every frame would be waste.
+            contentKey = { it?.id },
+            transitionSpec = { crossFade() },
+            label = "chapter",
+            modifier = Modifier.fillMaxSize(),
+        ) { chapter ->
+            Box(Modifier.fillMaxSize()) {
+                if (chapter == null) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(
+                            Modifier.align(Alignment.Center).size(28.dp),
+                            color = Palette.SecondaryLabel,
+                            strokeWidth = 2.5.dp,
+                        )
+                    }
+                } else {
+                    ChunkWheel(
+                        chunkCount = chapter.grouping.chunkCount,
+                        chunkText = { chapter.grouping.chunkText(it) },
+                        chunk = state.chunk,
+                        // Held whenever a finger is not on the wheel, not only while
+                        // playing: pausing to look at something is exactly when you need
+                        // to see where the voice stopped.
+                        spoken = if (state.reader.scrubbing) null else state.chunk,
+                        onTouchDown = { barAwake = true; onTouchDown() },
+                        onScrolledTo = onScrolledToChunk,
+                        onTouchUp = onTouchUp,
+                        onTap = onTapChunk,
+                        textStyle = proseStyle(state.language, fontSize.sp),
+                        // A finger on the progress bar: the page keeps up with it at once
+                        // rather than animating toward each place the finger has already left.
+                        instant = state.reader.scrubbing,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        // A touch on the page puts away what is open and does nothing else: a tap that also
+        // started reading from there would be a surprise.
+        if (open != null) {
+            Box(
+                Modifier.fillMaxSize().pointerInput(onClose) {
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        onClose()
+                    }
+                },
+            )
+        }
+    }
+}
+
+// ── Player ────────────────────────────────────────────────────────────────────
+
+/**
+ * The player: a floating [panel] of glass, with the chapter's progress across its
+ * top. Play is in the very middle, where the thumb finds it without looking; the
+ * settings sit on one side, far enough not to be hit for it.
+ *
+ * It grows upward to hold the settings, as the top bar grows downward for the chapters: a
+ * second panel rising behind it looked like something that had come out of nowhere.
+ *
+ * The play button keeps its shape in every state — before a server is set it
+ * is simply disabled, and the line above it says what to do instead. A control that
+ * changes meaning is a control the reader has to relearn.
+ */
+@Composable
+private fun PlayerBar(
+    state: ReaderUiState,
+    sleepLeft: String?,
+    onPlayPause: () -> Unit,
+    onToggle: (Drawer) -> Unit,
+    settings: @Composable () -> Unit,
+    onSettings: () -> Unit,
+    onScrubStart: () -> Unit,
+    onScrub: (Float) -> Unit,
+    onScrubEnd: () -> Unit,
+) {
+    val settingsOpen = state.reader.open == Drawer.Settings
+    val view = LocalView.current
+    // A detent for each paragraph a finger passes, whichever of the two handles it is on.
+    LaunchedEffect(state.chunk) {
+        if (state.reader.scrubbing) view.perform(Haptic.Tick)
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = PanelInset)
+            .padding(bottom = PanelInset),
+    ) {
+        val glass = when {
+            settingsOpen -> GlassStyle.Thick
+            else -> GlassStyle.Regular
+        }
+        Column(Modifier.fillMaxWidth().panel(style = glass)) {
+            // In one place, standing on the controls: going from one to the other, the panel is
+            // as tall as the taller of the two and never as tall as both.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                this@Column.AnimatedVisibility(
+                    visible = settingsOpen,
+                    enter = drawerEnter(Alignment.Bottom),
+                    exit = drawerExit(Alignment.Bottom),
+                ) { settings() }
+            }
+            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
+                ScrubBar(
+                    progress = state.progress,
+                    enabled = state.chapter != null,
+                    onStart = onScrubStart,
+                    onScrub = onScrub,
+                    onEnd = onScrubEnd,
+                )
+                AnimatedVisibility(
+                    visible = state.needsServer,
+                    enter = fadeIn(tween(PANEL_MOTION_MS)) + expandVertically(tween(PANEL_MOTION_MS)),
+                    exit = fadeOut(tween(PANEL_MOTION_MS)) + shrinkVertically(tween(PANEL_MOTION_MS)),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    // Nothing can be heard until a server is set; the line says where to do it.
+                    ModelLink(
+                        stringResource(R.string.tts_server_missing),
+                        stringResource(R.string.go_settings),
+                        onSettings,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // Empty, so that play stays in the very middle.
+                    Box(Modifier.weight(1f))
+                    PlayButton(
+                        playing = state.reader.playing,
+                        busy = state.waiting,
+                        enabled = !state.needsServer,
+                        onClick = onPlayPause,
+                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        PlayerButton(
+                            // The word, or what is left of a sleep timer: set and out of sight, it
+                            // had to be looked up to be trusted. Not the speed: "1×" here made the
+                            // button look like a speed control, one of several things inside.
+                            icon = Icons.Rounded.Tune,
+                            caption = sleepLeft ?: stringResource(R.string.settings),
+                            description = listOfNotNull(stringResource(R.string.reading_settings_description), sleepLeft).joinToString(" · "),
+                            onClick = { onToggle(Drawer.Settings) },
+                            on = settingsOpen,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What is missing and where to get it, in one line that can be tapped. */
+@Composable
+private fun ModelLink(text: String, action: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .heightIn(min = 44.dp)
+            .pressable(onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = MaterialTheme.typography.bodySmall
+        Text(text, style = style, color = Palette.SecondaryLabel)
+        if (action != null) Text(action, style = style, color = Palette.Accent)
+    }
+}
+
+/**
+ * A button beside play: a glyph and the word for it, since a bare glyph has to be learnt.
+ * Both are amber while what it opens is open: the colour of what is chosen everywhere.
+ */
+@Composable
+private fun PlayerButton(
+    icon: ImageVector,
+    caption: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = description,
+    on: Boolean = false,
+) {
+    val tint by animateColorAsState(if (on) Palette.Accent else Palette.Label, tween(MOTION_MS), label = "tint")
+    val captionTint by animateColorAsState(if (on) Palette.Accent else Palette.SecondaryLabel, tween(MOTION_MS), label = "captionTint")
+    Column(
+        modifier
+            .widthIn(min = 72.dp)
+            .pressable(label = label, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        Crossfade(caption, animationSpec = tween(MOTION_MS), label = "caption") {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = captionTint, maxLines = 1)
+        }
+    }
+}
+
+private enum class PlayGlyph { Play, Pause, Busy }
+
+/** The one solid shape on the screen, and the only control found without looking. */
+@Composable
+private fun PlayButton(playing: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val label = stringResource(if (playing) R.string.pause else R.string.play)
+    val haptic = rememberHaptics()
+    Box(
+        Modifier
+            .size(60.dp)
+            .clip(CircleShape)
+            .background(if (enabled) Palette.Label else Palette.TertiaryFill)
+            .pressable(
+                enabled = enabled,
+                label = label,
+            ) {
+                // The same pair as the translate button: both are switched on and off by hand.
+                haptic(if (playing) Haptic.ToggleOff else Haptic.ToggleOn)
+                onClick()
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Play, pause and "making the voice" fade into one another: the button is pressed
+        // and watched, and a glyph that swaps in one frame reads as a flicker.
+        Crossfade(
+            targetState = when {
+                busy && playing -> PlayGlyph.Busy
+                playing -> PlayGlyph.Pause
+                else -> PlayGlyph.Play
+            },
+            animationSpec = tween(MOTION_MS),
+            label = "play",
+        ) { glyph ->
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                if (glyph == PlayGlyph.Busy) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Palette.Background, strokeWidth = 2.5.dp)
+                } else {
+                    Icon(
+                        if (glyph == PlayGlyph.Pause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = if (enabled) Palette.Background else Palette.TertiaryLabel,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * How far through the chapter, and a handle for going elsewhere in it. Dragging it is
+ * the same act as turning the wheel — one position, two handles: the page follows the
+ * finger, the voice waits, and on letting go it carries on from there if it was reading.
+ *
+ * It moves by as much as the finger does, from wherever the finger takes hold, and a
+ * touch alone does nothing: the bar lies just above the play button, and a bar that
+ * jumped to every touch lost the listener's place to a thumb that missed.
+ */
+@Composable
+private fun ScrubBar(
+    progress: Float,
+    enabled: Boolean,
+    onStart: () -> Unit,
+    onScrub: (Float) -> Unit,
+    onEnd: () -> Unit,
+) {
+    var dragging by remember { mutableStateOf(false) }
+    val start by rememberUpdatedState(onStart)
+    val scrub by rememberUpdatedState(onScrub)
+    val end by rememberUpdatedState(onEnd)
+    val current by rememberUpdatedState(progress)
+    val thickness by animateDpAsState(if (dragging) 6.dp else 3.dp, tween(MOTION_MS), label = "rule")
+    val knob by animateDpAsState(if (dragging) 16.dp else 10.dp, tween(MOTION_MS), label = "knob")
+    val inset = 8.dp
+    val description = stringResource(R.string.chapter_progress)
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            // Taller than the line in it: play is just below, and a thumb is not exact.
+            .height(40.dp)
+            .semantics { contentDescription = description }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                val track = size.width - 2 * inset.toPx()
+                var at = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { at = current; dragging = true; start() },
+                    onDragEnd = { dragging = false; end() },
+                    onDragCancel = { dragging = false; end() },
+                ) { _, dx ->
+                    at = (at + dx / track).coerceIn(0f, 1f)
+                    scrub(at)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val track = maxWidth - inset * 2
+        val done = progress.coerceIn(0f, 1f)
+        Box(
+            Modifier
+                .padding(horizontal = inset)
+                .fillMaxWidth()
+                .height(thickness)
+                .clip(CircleShape)
+                .background(Palette.SecondaryFill),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(done)
+                    .background(Palette.SecondaryLabel),
+            )
+        }
+        Box(
+            Modifier
+                .offset { IntOffset((inset + track * done - knob / 2).roundToPx(), 0) }
+                .size(knob)
+                .clip(CircleShape)
+                .background(Palette.Label),
+        )
+    }
+}
+
+/** A sleep option in words. */
+@Composable
+private fun SleepOption.label(): String =
+    minutes?.let { pluralStringResource(R.plurals.sleep_minutes, it, it) }
+        ?: stringResource(if (this == SleepOption.CHAPTER) R.string.sleep_chapter else R.string.sleep_off)
+
+private fun rateLabel(rate: Float): String {
+    val text = if (rate % 1f == 0f) rate.toInt().toString() else rate.toString().trimEnd('0')
+    return "$text×"
+}
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+
+/**
+ * Everything about reading this book, in one place: how large the words are, how fast they
+ * are read, by whom, and for how long. In the player, so that play stays under the thumb: a
+ * voice is changed and tried while listening. Changing the size moves nothing: the position
+ * is a sentence, and a sentence does not care how it is laid out.
+ */
+@Composable
+fun ReadingSettings(
+    fontSize: Int,
+    onFontSize: (Int) -> Unit,
+    rate: Float,
+    onRate: (Float) -> Unit,
+    sleep: SleepOption,
+    onSleep: (SleepOption) -> Unit,
+) {
+    Column(
+        Modifier
+            .heightIn(max = drawerHeight(0.65f))
+            // Kept inside the panel's upper corners.
+            .clip(PanelShape)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 4.dp),
+    ) {
+        Section(gap = TightSectionGap) {
+            ListRow(
+                title = stringResource(R.string.font_size),
+                value = "$fontSize",
+                trailing = {
+                    Stepper(
+                        onDecrease = { onFontSize(fontSize - 1) },
+                        onIncrease = { onFontSize(fontSize + 1) },
+                        canDecrease = fontSize > MIN_FONT,
+                        canIncrease = fontSize < MAX_FONT,
+                    )
+                },
+            )
+        }
+        Section(header = stringResource(R.string.speed), gap = TightSectionGap) {
+            SegmentedControl(
+                options = RATES.map(::rateLabel),
+                selected = RATES.indexOf(rate),
+                onSelect = { onRate(RATES[it]) },
+            )
+        }
+        // One row of segments, like speed: as a list of five rows it took half the panel.
+        Section(header = stringResource(R.string.sleep_timer), gap = TightSectionGap) {
+            val options = SleepOption.entries
+            SegmentedControl(
+                options = options.map { it.label() },
+                selected = options.indexOf(sleep),
+                onSelect = { onSleep(options[it]) },
+            )
+        }
+    }
+}
+
+/**
+ * As tall as the player may grow for what it holds: this much of the window, but on a phone
+ * lying down only what its own controls and the status bar leave.
+ */
+@Composable
+private fun drawerHeight(share: Float): Dp = minOf(windowHeight(share), windowHeight(1f) - 240.dp)
+
+/** Slower for a foreign language, and the two faster steps a story can still be followed at. */
+private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f)
+
+/** Long enough that a glance at the chapter name is never cut short. */
+private const val BAR_IDLE_MS = 4_000L
+
+private const val MIN_FONT = 13
+private const val MAX_FONT = 28

@@ -1,0 +1,141 @@
+package app.bookspeech.ui.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.bookspeech.R
+import app.bookspeech.domain.model.Book
+import app.bookspeech.domain.model.Language
+import app.bookspeech.domain.model.Star
+import app.bookspeech.ui.bookTitle
+import app.bookspeech.ui.design.CoverArt
+import app.bookspeech.ui.design.GlassAlert
+import app.bookspeech.ui.design.GlassSheet
+import app.bookspeech.ui.design.PageInset
+import app.bookspeech.ui.design.RowDivider
+import app.bookspeech.ui.design.Section
+import app.bookspeech.ui.design.SegmentedControl
+import app.bookspeech.ui.design.StarRow
+import app.bookspeech.ui.design.outset
+import app.bookspeech.ui.design.pressable
+import app.bookspeech.ui.theme.Palette
+
+/**
+ * What a book *is*, over the shelf: the star it is marked with, the language it is written
+ * in, and whether to keep it. A sheet rather than a page of its own — so few settings are
+ * not worth leaving the shelf for, and the shelf stays in sight behind them.
+ */
+@Composable
+fun BookSheet(
+    book: Book,
+    onStar: (Star?) -> Unit,
+    onLanguage: (Language) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    GlassSheet(onDismiss = onDismiss) {
+        BookDetails(book, onStar, onLanguage, onDelete = { confirmDelete = true })
+        // Inside the sheet so deleting can slide the sheet away, not cut it off.
+        if (confirmDelete) {
+            GlassAlert(
+                title = stringResource(R.string.delete_book_title),
+                message = stringResource(R.string.delete_book_message, bookTitle(book.title)),
+                confirm = stringResource(R.string.delete),
+                onConfirm = { onDelete(); close() },
+                onDismiss = { confirmDelete = false },
+            )
+        }
+    }
+}
+
+/** The sheet's contents, apart from the sheet, so they can be rendered without a device. */
+@Composable
+fun BookDetails(book: Book, onStar: (Star?) -> Unit, onLanguage: (Language) -> Unit, onDelete: () -> Unit) {
+    Column {
+        Row(Modifier.padding(horizontal = PageInset, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CoverArt(
+                title = bookTitle(book.title),
+                path = book.coverImagePath,
+                modifier = Modifier.width(144.dp).height(216.dp),
+                star = book.star,
+                grab = true,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(
+                    bookTitle(book.title),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                book.author?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.SecondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    pluralStringResource(R.plurals.chapter_count, book.chapterCount, book.chapterCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.SecondaryLabel,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+
+        Section(header = stringResource(R.string.book_star)) {
+            StarRow(book.star, onStar, Modifier.padding(horizontal = PageInset))
+        }
+
+        // The language decides how the voice reads and which way a translation goes.
+        Section(header = stringResource(R.string.book_language), footer = stringResource(R.string.book_language_footer)) {
+            SegmentedControl(
+                options = Language.entries.map { it.label },
+                selected = Language.entries.indexOf(book.language),
+                onSelect = { onLanguage(Language.entries[it]) },
+            )
+        }
+
+        // A row of its own under a hairline, red words and a bin: the bin is what makes it
+        // an action rather than one more setting. No fill: a red patch on the glass
+        // was the loudest thing in the sheet, for the thing least often wanted.
+        Spacer(Modifier.height(12.dp))
+        RowDivider()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .pressable(onClick = onDelete)
+                .padding(horizontal = PageInset),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Rounded.DeleteOutline, null, tint = Palette.Destructive,
+                modifier = Modifier.outset(start = 4.dp).size(22.dp),
+            )
+            Text(stringResource(R.string.delete_book), style = MaterialTheme.typography.bodyLarge, color = Palette.Destructive)
+        }
+    }
+}
