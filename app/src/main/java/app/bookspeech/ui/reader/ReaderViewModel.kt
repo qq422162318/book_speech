@@ -324,8 +324,13 @@ class ReaderViewModel @Inject constructor(
      * rest is what the screen should be showing while it works.
      */
     private fun onPlayback(event: PlaybackEvent) = when (event) {
-        is PlaybackEvent.Advanced ->
+        is PlaybackEvent.Advanced -> {
+            // A chapter has actually begun playing: only now may a later end of it
+            // advance again. Clearing this when the chapter was merely loaded let a
+            // late duplicate ENDED from the old playlist load chapter after chapter.
+            endedChapter = null
             _uiState.value.chapter?.let { send(ReaderEvent.PlaybackAdvanced(it.grouping.firstSentenceOf(event.chunk), event.skipped)) }
+        }
         PlaybackEvent.Ended -> send(ReaderEvent.ChapterEnded)
         // This screen's own play and pause arrive here too; the machine ignores the
         // ones it already agrees with.
@@ -389,7 +394,6 @@ class ReaderViewModel @Inject constructor(
     }
 
     private suspend fun show(chapter: Chapter, at: Int?, autoPlay: Boolean) {
-        endedChapter = null
         val count = chapter.text.sentenceCount
         val saved = at ?: progress.positionIn(bookId, chapter.id)
         // A chapter heard to its end is finished; opening it again means hearing it

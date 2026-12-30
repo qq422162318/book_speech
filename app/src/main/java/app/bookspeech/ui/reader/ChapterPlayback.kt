@@ -130,9 +130,15 @@ class ChapterPlayback private constructor(
         // A finished chapter leaves the player ended on its last paragraph. Stopped
         // here, nothing of the old chapter can sound again while the new one takes over.
         player.stop()
-        player.playWhenReady = play
         player.setMediaItems(items, from.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0L)
-        if (play) player.prepare()
+        player.playWhenReady = play
+        if (play) {
+            player.prepare()
+            // A player left idle after stop() only starts on a fresh play(): the state
+            // machine already counts this chapter as playing, so without this the reader
+            // would show "playing" over silence until pause and play again.
+            player.play()
+        }
     }
 
     companion object {

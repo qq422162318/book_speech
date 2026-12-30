@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +24,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -219,6 +222,18 @@ private fun SettingsField(
     onValue: (String) -> Unit,
     placeholder: String,
 ) {
+    // The field owns its text and caret while the reader types. `value` comes back
+    // through a Flow (a disk write, then an emission); feeding that echo straight back
+    // in replaced the string under a caret that still pointed where it used to, and the
+    // caret landed at the front of the line. Only a change made elsewhere is adopted.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    var written by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (value != written) {
+            field = TextFieldValue(value, TextRange(value.length))
+            written = value
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(
             title,
@@ -227,16 +242,22 @@ private fun SettingsField(
             modifier = Modifier.padding(bottom = 2.dp),
         )
         BasicTextField(
-            value = value,
-            onValueChange = onValue,
+            value = field,
+            onValueChange = {
+                field = it
+                // The store trims on save; record what it will emit so the echo is not
+                // mistaken for an outside change.
+                written = it.text.trim()
+                onValue(it.text)
+            },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Label),
             cursorBrush = SolidColor(Palette.Accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
-            decorationBox = { field ->
+            decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) {
+                    if (field.text.isEmpty()) {
                         Text(
                             placeholder,
                             style = MaterialTheme.typography.bodyLarge,
@@ -245,7 +266,7 @@ private fun SettingsField(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    field()
+                    inner()
                 }
             },
         )
