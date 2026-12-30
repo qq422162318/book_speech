@@ -28,6 +28,15 @@
 
 <br />
 
+## 这个分支要做什么
+
+- 声音由**你自己**运行的语音服务器生成——手机不下载、不运行任何模型，没有几个 GB 的模型文件，也没有原生引擎。
+- 导入一本书（EPUB、MOBI、AZW3 或 TXT），打开按播放：页面跟着声音走，锁屏后照常朗读。
+- 应用只用 GitHub Actions 编译——自己电脑上不用搭任何编译环境，直接到运行记录里下载现成的 APK。
+- 其他一切保持 Baybook 原样：阅读器、书架、玻璃质感。
+
+<br />
+
 ## 隐私
 
 书和阅读进度只存在你的手机里。没有账号，没有统计，没有广告。
@@ -38,7 +47,7 @@
 
 ## 开始使用
 
-1. 安装 `.apk`（从[发布页](../../releases)下载，或自行构建，见下文）。
+1. 安装 `.apk`——从[发布页](../../releases)下载；日常使用可从任意一次构建的运行记录里下载，见下文。
 2. 运行一台手机能访问到的语音服务器（见[语音服务器](#语音服务器)）。
 3. 打开应用的**设置 → 朗读服务**，填入服务器地址、模型和音色。
 4. 点 **＋** 导入书，打开一本，按下播放。
@@ -91,16 +100,14 @@ Content-Type: application/json
 
 <br />
 
-```bash
-git clone <这个仓库> && cd book_speech
-./gradlew assembleDebug          # 纯 Kotlin，无 NDK、无原生引擎
-./gradlew testDebugUnitTest      # 单元测试 + 界面截图（app/build/screenshots）
-./gradlew lintDebug
-```
+**本项目只用 GitHub Actions 构建，没有本地编译环节。** 推送代码后，剩下的交给 CI：
 
-需要 JDK 21 和 Android SDK。没有 NDK 或 CMake 步骤——声音在服务器上，不在应用里。
+1. 推送到任意分支，**Android** 工作流会自动跑单元测试、lint 和 `assembleDebug`。
+2. 运行变绿后，点进这次运行，下载 **`bookspeech-debug-…`** 工件——压缩包里就是可直接安装的 APK（另有 `screenshots-…` 工件，是每个界面的渲染图）。
+3. 如果运行失败，会自动提一个 Issue，附上错误摘录，方便接着排查。
+4. 推送 `v1.0.0` 这样的标签，会构建签名版并发布。
 
-签名可选：在 `local.properties`（或环境变量）里写 `BOOKSPEECH_KEYSTORE`、`BOOKSPEECH_KEYSTORE_PASSWORD` 与 `BOOKSPEECH_KEY_ALIAS`，没有就用调试签名。推送 `v*` 标签时，GitHub Actions 会构建并发布。
+代码是纯 Kotlin——没有 NDK、没有 CMake、没有原生引擎；声音在服务器上，不在应用里。签名用仓库 Secrets：`BOOKSPEECH_KEYSTORE_B64`、`BOOKSPEECH_KEYSTORE_PASSWORD` 与 `BOOKSPEECH_KEY_ALIAS`；没有就用运行器的调试签名。
 
 切换界面语言需要 Android 13；更旧的系统沿用系统语言。
 

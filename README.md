@@ -28,6 +28,15 @@ Opens EPUB, MOBI, AZW3 and TXT.
 
 <br />
 
+## What this fork set out to do
+
+- The voice is made by a speech server **you** run yourself — nothing is downloaded or run on the phone: no multi-gigabyte model, no native engine.
+- Import a book (EPUB, MOBI, AZW3 or TXT), open it, press play: the page follows the voice, and it keeps reading with the screen off.
+- The app is compiled by GitHub Actions alone — no build environment on your own machine; download the finished `.apk` from the workflow run.
+- Everything else stays as Baybook intended: reader, shelf, glass design.
+
+<br />
+
 ## Privacy
 
 Your books and your progress stay on your phone. There is no account, no analytics, no ads.
@@ -38,7 +47,7 @@ The app goes online for one thing: asking **your** speech server for the voice. 
 
 ## Getting started
 
-1. Install the `.apk` (from [Releases](../../releases), or build it — see below).
+1. Install the `.apk` — download it from the [Releases](../../releases) page, or from any workflow run's artifacts (see below).
 2. Run a speech server you can reach from the phone (see [The speech server](#the-speech-server)).
 3. In the app, open **Settings → Speech server** and enter the server's address, model and voice.
 4. Tap **＋** to add your books, then open one and press play.
@@ -91,16 +100,14 @@ Fonts and covers belong to their respective authors.
 
 <br />
 
-```bash
-git clone <this repo> && cd book_speech
-./gradlew assembleDebug          # pure Kotlin; no NDK, no native engines
-./gradlew testDebugUnitTest      # unit tests + UI screenshots (app/build/screenshots)
-./gradlew lintDebug
-```
+**This project is built by GitHub Actions only — there is no local build step.** Push your changes and CI does the rest:
 
-You'll need JDK 21 and the Android SDK. There is no NDK or CMake step — the voice lives on a server, not in the app.
+1. Push to any branch and the **Android** workflow runs the unit tests, lint and `assembleDebug`.
+2. When the run goes green, open it and download the **`bookspeech-debug-…`** artifact — the zip holds the installable `.apk`, plus a `screenshots-…` artifact with a render of every screen.
+3. If a run fails, it files an issue with an excerpt of the error, so the failure is easy to pick up.
+4. Push a tag like `v1.0.0` to build a signed release and publish it.
 
-Signing is optional: put `BOOKSPEECH_KEYSTORE`, `BOOKSPEECH_KEYSTORE_PASSWORD` and `BOOKSPEECH_KEY_ALIAS` in `local.properties` (or the environment), or the debug key is used. Pushing a `v*` tag makes the GitHub Actions workflow build and publish a release.
+The code is plain Kotlin — no NDK, no CMake, no native engines; the voice lives on a server, not in the app. Signing uses the repository secrets `BOOKSPEECH_KEYSTORE_B64`, `BOOKSPEECH_KEYSTORE_PASSWORD` and `BOOKSPEECH_KEY_ALIAS`; without them the runner's debug key is used.
 
 Switching the app's language needs Android 13; on older phones the system language applies.
 
